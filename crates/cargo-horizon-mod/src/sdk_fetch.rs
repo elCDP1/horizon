@@ -85,7 +85,7 @@ pub(crate) fn ensure_slices(
         }
     }
     let base = Base::from_env();
-    let trust = Trust::read(&base, false)?;
+    let trust = trust_for_build(&base, build)?;
     ensure_slices_from(
         &base,
         &trust,
@@ -232,7 +232,7 @@ pub(crate) fn ensure_sdk(project: &Path) -> Result<PinnedSdk, String> {
 fn ensure_sdk_from(base: &Base, project: &Path) -> Result<PinnedSdk, String> {
     let build = pin(project)?;
     let dir = project.join(DIR);
-    fetch(base, &Trust::read(base, false)?, &build, &dir, true)
+    fetch(base, &trust_for_build(base, &build)?, &build, &dir, true)
 }
 
 /// The SDK the project at `project` pins, already prepared in its `.horizon/sdk/`: verified
@@ -402,6 +402,38 @@ pub(crate) fn repin(project: &Path, build: &str) -> Result<(), String> {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{DIR}: {e}")),
         _ => Ok(()),
     }
+}
+
+/// Trust for fetching the SDK of pinned `build`: a stored releases list saved before the SDK was
+/// published has no tag for it, so refresh the signed lists once before falling back to the
+/// signed `SHA256SUMS` path. A failed refresh keeps the stored list.
+fn trust_for_build(base: &Base, build: &str) -> Result<Trust, String> {
+    let trust = Trust::read(base, !horizon_mod_package::manifest::revision(build))?;
+    Ok(with_listed_sdk(base, trust, build, || {
+        Trust::read(base, true)
+    }))
+}
+
+/// `trust` once it lists `build`'s SDK: when a releases list is stored and current but lacks the
+/// SDK's tag (a list saved before the SDK was published), `refresh` is called once and the
+/// refreshed trust is used; a failed refresh keeps `trust`. Only Horizon's download hosts
+/// refresh: a `HORIZON_SDK_BASE` override reads only what is stored.
+fn with_listed_sdk(
+    base: &Base,
+    trust: Trust,
+    build: &str,
+    refresh: impl FnOnce() -> Result<Trust, String>,
+) -> Trust {
+    let unlisted = matches!(base, Base::Dist { .. })
+        && horizon_mod_package::manifest::revision(build)
+        && trust
+            .list
+            .as_ref()
+            .is_some_and(|list| list.tag(&format!("sdk-{build}")).is_none());
+    if !unlisted {
+        return trust;
+    }
+    refresh().unwrap_or(trust)
 }
 
 /// The build id `text` names: a full sha as written; `nightly` or `nightly-<date>` through the newest
@@ -1170,6 +1202,7 @@ pub(crate) fn fetch_build(project: &Path, text: &str) -> Result<PinnedSdk, Strin
     let base = Base::from_env();
     let trust = Trust::read(&base, !horizon_mod_package::manifest::revision(text))?;
     let build = resolve(&base, &trust, text)?;
+    let trust = with_listed_sdk(&base, trust, &build, || Trust::read(&base, true));
     let dir = project.join(CACHE).join(&build);
     fetch(&base, &trust, &build, &dir, false)
 }
@@ -1180,7 +1213,7 @@ pub(crate) fn fetch_build(project: &Path, text: &str) -> Result<PinnedSdk, Strin
 /// old pin's signatures once its release is gone, while its kept `sdk.json` still checks.
 pub(crate) fn build_data(project: &Path, build: &str) -> Result<PathBuf, String> {
     let base = Base::from_env();
-    let trust = Trust::read(&base, false)?;
+    let trust = trust_for_build(&base, build)?;
     build_data_from(&base, &trust, project, build).map_err(|error| match error {
         BuildDataError::MovedOn(why) => moved_on(&base, &trust, build, why),
         BuildDataError::Other(why) => why,
@@ -1191,7 +1224,7 @@ pub(crate) fn build_data(project: &Path, build: &str) -> Result<PathBuf, String>
 /// why, with no newer build looked up to name.
 pub(crate) fn update_build_data(project: &Path, build: &str) -> Result<PathBuf, BuildDataError> {
     let base = Base::from_env();
-    build_data_from(&base, &Trust::read(&base, false)?, project, build)
+    build_data_from(&base, &trust_for_build(&base, build)?, project, build)
 }
 
 /// Why build data was refused.

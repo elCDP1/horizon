@@ -992,3 +992,60 @@ fn only_a_release_every_host_lacks_has_moved_on() {
     assert!(matches!(error, BuildDataError::MovedOn(_)), "{error:?}");
     assert!(into.join("deps/a.rmeta").is_file());
 }
+
+/// A pinned SDK whose tag a stored releases list lacks (a list from before the SDK was
+/// published) refreshes the signed lists once before falling back to the signed `SHA256SUMS`
+/// check (#25144). A failed refresh keeps the stored list, and a listed SDK is never refreshed
+/// again.
+#[test]
+fn a_list_that_predates_a_pinned_sdk_refreshes_once() {
+    let base = tempfile::tempdir().unwrap();
+    let tag = format!("sdk-{BUILD}");
+    let stale = || Trust {
+        keys: Vec::new(),
+        kept_keys: Vec::new(),
+        list: Some(listing(base.path(), &[])),
+    };
+    let current = || Trust {
+        keys: Vec::new(),
+        kept_keys: Vec::new(),
+        list: Some(listing(base.path(), &[&tag])),
+    };
+    let source = Base::Dist {
+        bases: vec!["http://127.0.0.1:9/{tag}/{file}".into()],
+        records: PathBuf::new(),
+    };
+    // Missing tag: the list is refreshed once and the refreshed list is kept.
+    let calls = std::cell::Cell::new(0);
+    let trust = with_listed_sdk(&source, stale(), BUILD, || {
+        calls.set(calls.get() + 1);
+        Ok(current())
+    });
+    assert_eq!(calls.get(), 1);
+    assert!(trust.list.as_ref().is_some_and(|l| l.tag(&tag).is_some()));
+    // A failed refresh keeps the stored list, so the signed-checksum fallback still runs.
+    let calls = std::cell::Cell::new(0);
+    let trust = with_listed_sdk(&source, stale(), BUILD, || {
+        calls.set(calls.get() + 1);
+        Err("offline".into())
+    });
+    assert_eq!(calls.get(), 1);
+    assert!(trust.list.as_ref().is_some_and(|l| l.tag(&tag).is_none()));
+    // A list that pins the SDK already: no refresh.
+    let calls = std::cell::Cell::new(0);
+    let trust = with_listed_sdk(&source, current(), BUILD, || {
+        calls.set(calls.get() + 1);
+        Ok(current())
+    });
+    assert_eq!(calls.get(), 0);
+    assert!(trust.list.as_ref().is_some_and(|l| l.tag(&tag).is_some()));
+    // A `HORIZON_SDK_BASE` override reads only what is stored: no refresh.
+    let calls = std::cell::Cell::new(0);
+    let override_base = Base::Folder(base.path().to_owned());
+    let trust = with_listed_sdk(&override_base, stale(), BUILD, || {
+        calls.set(calls.get() + 1);
+        Ok(current())
+    });
+    assert_eq!(calls.get(), 0);
+    assert!(trust.list.as_ref().is_some_and(|l| l.tag(&tag).is_none()));
+}
