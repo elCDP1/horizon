@@ -79,3 +79,67 @@ python3 tools/lang_coverage.py --summary --show-keys
 ## Docs
 
 [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/architecture.md](docs/architecture.md) · [docs/parity-workflow.md](docs/parity-workflow.md) · [docs/native-client.md](docs/native-client.md) · [docs/server-levels.md](docs/server-levels.md) · [docs/rust-parity.md](docs/rust-parity.md) · [docs/known-issues.md](docs/known-issues.md) · [docs/release-flow.md](docs/release-flow.md) · [docs/README.md](docs/README.md)
+
+## Personal repository rules
+
+This checkout is a personal working copy of the upstream `horizon-rust/horizon` repository. Everything above
+still applies; the rules below say how agents work in this copy and point to [WORKFLOW.md](WORKFLOW.md) for the
+step-by-step procedure. These rules do not override the upstream engineering rules above.
+
+### Project philosophy
+
+- Preserve the existing Horizon implementation whenever reasonably possible. Fix bugs instead of rewriting
+  working systems.
+- Prefer small, isolated and understandable changes. Do not add abstractions, dependencies or complexity that the
+  fix does not need.
+- Do not replace an implementation just because another approach looks cleaner. Follow the existing architecture
+  ([docs/architecture.md](docs/architecture.md)) and crate layer rules ([docs/layers.md](docs/layers.md)).
+- Stay close to upstream wherever practical, so fixes can be carried upstream and upstream fixes can be taken
+  here. `origin` is the fork `elCDP1/horizon`; `upstream` is `horizon-rust/horizon` (see
+  [WORKFLOW.md](WORKFLOW.md#upstream-synchronization)).
+- Keep Rust idiomatic, safe and warning-free. Do not hide failures: never weaken tests, remove assertions or
+  silence errors to get a green result.
+
+### Engineering standards
+
+- Respect crate boundaries and module responsibilities. Put code in the crate that already owns the behaviour;
+  do not move logic across layers for a local fix. Check with `python3 tools/check_layers.py` when in doubt.
+- Reuse existing helpers and data; avoid duplicated logic. Handle errors explicitly; avoid new `unsafe`.
+- Do not introduce performance regressions. Measure before and after when the change touches a hot path, and give
+  the numbers in the report. An unmeasured claim of a speedup is not evidence.
+- Minecraft 26.3 compatibility and correctness are requirements. Where vanilla has a behaviour, vanilla is the
+  specification; read it before changing it ([CONTRIBUTING.md](CONTRIBUTING.md#vanilla-first-then-better)).
+- Follow the existing formatting and naming. Use `tr(...)`/`Text::tr` for user-facing text, never hardcoded
+  English in UI code.
+
+### Bug-fixing policy
+
+- Reproduce the bug before fixing it whenever possible (in the game, a harness, a probe or a test). If it cannot
+  be reproduced here, say so and describe the evidence you used; do not present a guess as a verified fix.
+- Find the root cause. Do not apply a workaround that only hides the symptom, and do not patch code you have not
+  read.
+- Check whether the bug already has a GitHub issue (this repository or upstream), and link the fix to it. Do not
+  close an issue without evidence that the fix resolves it.
+- Add a regression test when practical: one test per changed behaviour, testing observable behaviour, not source
+  text or stub calls. In-game visual changes need in-game proof ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests)).
+- Look for regressions elsewhere: callers, the other stores (singleplayer, LAN, dedicated server share server
+  code), save/load round trips and vanilla parity.
+
+### Scope control
+
+- Do not refactor unrelated code, rewrite whole modules or remove existing functionality while fixing a bug.
+- Do not add speculative features, change public APIs or upgrade dependencies without a demonstrated need.
+- Do not silently discard existing local changes. Inspect `git status` and `git diff` first; never `reset --hard`,
+  `checkout -- .`, `clean` or force-push over them.
+- Stop and ask before destructive Git operations, large architectural rewrites, removing substantial functionality,
+  changing remotes/branches, large migrations or adding major dependencies. Other routine fix decisions are yours.
+
+### Documentation
+
+- Keep documentation consistent with the code. Update the relevant doc in `docs/` when behaviour or architecture
+  changes; do not describe hypothetical features as implemented.
+- Write project documentation in English. Do not document assumptions as facts; if something is unknown, say so.
+- `AGENTS.md` is shared with upstream: keep local additions in this section so sync conflicts stay small.
+  `WORKFLOW.md` is local to this copy.
+- See [WORKFLOW.md](WORKFLOW.md) for the inspection, investigation, implementation, verification, Git and upstream
+  synchronization procedure.
