@@ -110,6 +110,17 @@ impl ModifiedChunks {
         self.dirty.clear();
         self.unpark_all();
     }
+    /// Give back the capacity the maps grew to at a larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.dirty.shrink_to_fit();
+        self.queued.shrink_to_fit();
+        self.parked.shrink_to_fit();
+        self.next_save.shrink_to_fit();
+        let heap = std::mem::take(&mut self.heap);
+        let mut values = heap.into_vec();
+        values.shrink_to_fit();
+        self.heap = BinaryHeap::from(values);
+    }
     /// `ChunkMap.scheduleUnload`: forget the cooldown, including clean chunks.
     pub fn unloaded(&mut self, key: &Key) {
         self.next_save.remove(key);

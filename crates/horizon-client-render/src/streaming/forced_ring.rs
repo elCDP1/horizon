@@ -13,6 +13,13 @@ pub(super) struct Basis {
     forced: Chunks,
 }
 
+impl Basis {
+    pub(super) fn shrink_to_fit(&mut self) {
+        self.extra.shrink_to_fit();
+        self.forced.shrink_to_fit();
+    }
+}
+
 /// Whether the queued jobs' ranking is out of date; it is brought up to date.
 pub(super) fn basis_changed(s: &mut Streaming) -> bool {
     let b = &mut s.queue_basis;

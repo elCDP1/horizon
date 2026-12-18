@@ -134,6 +134,29 @@ pub(super) struct LanHost {
 }
 
 impl LanHost {
+    /// Give back the capacity the hub, entity states and per-guest scratch grew to at a
+    /// larger view (`Game::update_world`, #19332).
+    pub(in crate::game) fn shrink_to_fit(&mut self) {
+        self.hub.shrink_to_fit();
+        self.states.shrink_to_fit();
+        self.idle_states.shrink_to_fit();
+        self.ender_pearls.shrink_to_fit();
+        self.commands.shrink_to_fit();
+        self.deferred_commands.shrink_to_fit();
+        self.broken.shrink_to_fit();
+        self.sleep_ignored.shrink_to_fit();
+        self.poses.shrink_to_fit();
+        self.mob_players.shrink_to_fit();
+        for states in self.mob_state.values_mut() {
+            states.shrink_to_fit();
+        }
+        self.mob_state.shrink_to_fit();
+        self.quiet.shrink_to_fit();
+        self.play.shrink_to_fit();
+        self.menus.shrink_to_fit();
+        self.waypoints.shrink_to_fit();
+        self.waypoint_dead.shrink_to_fit();
+    }
     /// A host for one region's players on a region thread, made once per region game; each tick it is lent the
     /// region's players ([`LanHost::lend_region`]).
     pub(super) fn region_shell(&self) -> LanHost {

@@ -1594,6 +1594,22 @@ impl ChunkEncoder {
         *heights = HashMap::new();
     }
 
+    /// Give back the capacity the section and heightmap maps grew to at a larger view
+    /// (`Game::update_world`, #19332). The entries left are the smaller view's; the maps
+    /// keep their room otherwise, counted by the heap census under `lan_chunks`.
+    pub fn shrink_to_fit(&self) {
+        {
+            let mut cache = self.cache.lock().unwrap();
+            cache.map.shrink_to_fit();
+            cache.seen.shrink_to_fit();
+        }
+        let mut heights = self.heights.lock().unwrap();
+        heights.shrink_to_fit();
+        for h in heights.values_mut() {
+            h.sections.shrink_to_fit();
+        }
+    }
+
     /// The section entries and the column heightmaps cached, each as (entries, bytes).
     pub fn cache_census(&self) -> [(usize, usize); 2] {
         use std::mem::size_of;
@@ -3872,5 +3888,31 @@ mod tests {
                     .all(|e| e.wire.is_none())
             );
         }
+    }
+
+    #[test]
+    fn shrink_to_fit_gives_back_the_section_map_capacity() {
+        let encoder = encoder();
+        let mut chunks = Vec::new();
+        for x in 0..256 {
+            let mut chunk = Chunk::empty(x, 0);
+            for s in &mut chunk.sections {
+                *s = Arc::new((**s).clone());
+            }
+            for s in &chunk.sections {
+                encoder.cache.lock().unwrap().entry(&encoder.coder, s);
+            }
+            chunks.push(chunk);
+        }
+        drop(chunks);
+        {
+            let mut cache = encoder.cache.lock().unwrap();
+            cache.retain_live(Why::Dead);
+            assert!(cache.is_empty());
+        }
+        let before = encoder.cache.lock().unwrap().capacity();
+        encoder.shrink_to_fit();
+        let after = encoder.cache.lock().unwrap().capacity();
+        assert!(after < before, "capacity {before} -> {after}");
     }
 }

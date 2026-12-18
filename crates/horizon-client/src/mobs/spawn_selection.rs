@@ -1011,6 +1011,17 @@ pub struct SpawnBuffers {
     nearby: Vec<[f64; 3]>,
     tracked: Vec<usize>,
 }
+impl SpawnBuffers {
+    /// Give back the capacity the spawn buffers grew to at a larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.charges.shrink_to_fit();
+        self.players_near.shrink_to_fit();
+        self.near_list.shrink_to_fit();
+        self.player_counts.shrink_to_fit();
+        self.nearby.shrink_to_fit();
+        self.tracked.shrink_to_fit();
+    }
+}
 impl SpawnState {
     /// `getSpawnableChunkCount` and `getMobCategoryCounts` (by
     /// [`Category::ALL`]), for the debug overlay's spawn counts.
