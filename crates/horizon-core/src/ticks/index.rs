@@ -28,6 +28,15 @@ impl Default for DeadlineIndex {
     }
 }
 impl DeadlineIndex {
+    pub(super) fn shrink_to_fit(&mut self) {
+        let mut capacity = 32;
+        while self.size * 4 >= capacity * 3 {
+            capacity *= 2;
+        }
+        if capacity < self.capacity() {
+            self.rehash(capacity);
+        }
+    }
     fn capacity(&self) -> usize {
         self.keys.len() - 1
     }

@@ -19,6 +19,15 @@ pub struct TickChunkMembership {
 }
 
 impl TickChunkMembership {
+    /// Give back the capacity the membership sets and delta lists grew to at a larger
+    /// view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.keys.shrink_to_fit();
+        self.added.shrink_to_fit();
+        self.returned.shrink_to_fit();
+        self.removed.shrink_to_fit();
+        self.waiting.shrink_to_fit();
+    }
     /// A scheduler reset must re-register resident chunks even if the world did
     /// not change. Keep this invalidation with the keys so callers cannot forget.
     pub fn clear(&mut self) {

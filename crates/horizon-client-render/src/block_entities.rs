@@ -1660,6 +1660,43 @@ impl BlockEntities {
         }
         self.retire_taken(gone);
     }
+    /// Give back the capacity the block-entity maps grew to at a larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.map.shrink_to_fit();
+        self.generations.shrink_to_fit();
+        self.on_load.shrink_to_fit();
+        self.attachments.shrink_to_fit();
+        if let Some(retiring) = &mut self.retiring {
+            retiring.shrink_to_fit();
+        }
+        self.invalid_warned.shrink_to_fit();
+        self.ticker_orders.shrink_to_fit();
+        self.live.shrink_to_fit();
+        self.added.shrink_to_fit();
+        self.pending.shrink_to_fit();
+        self.released.shrink_to_fit();
+        self.withdrawn.shrink_to_fit();
+        self.out.shrink_to_fit();
+        self.replaced.shrink_to_fit();
+        self.mods.shrink_to_fit();
+        for set in self.mods.values_mut() {
+            set.shrink_to_fit();
+        }
+        self.boxes.shrink_to_fit();
+        for set in &mut self.listed {
+            set.shrink_to_fit();
+        }
+        self.by_chunk.shrink_to_fit();
+        for set in self.by_chunk.values_mut() {
+            set.shrink_to_fit();
+        }
+        self.sign_editors.shrink_to_fit();
+        self.asleep.shrink_to_fit();
+        self.lent.shrink_to_fit();
+        self.borrowed.shrink_to_fit();
+        self.carried.shrink_to_fit();
+        self.client_snapshots.shrink_to_fit();
+    }
     pub fn clear(&mut self) {
         self.unload_attachments();
         self.generations.clear();

@@ -70,6 +70,16 @@ pub struct IdlePass<'a> {
 }
 
 impl IdleStates {
+    /// Give back the capacity the per-level idle lists grew to at a larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.levels.shrink_to_fit();
+        for kept in self.levels.values_mut() {
+            kept.ids.shrink_to_fit();
+            kept.places.shrink_to_fit();
+            kept.next_ids.shrink_to_fit();
+            kept.next_places.shrink_to_fit();
+        }
+    }
     /// The level in place's idle entities, or None before its tracking ran.
     pub fn pass(&mut self, hub: &Hub, percent: i32) -> Option<IdlePass<'_>> {
         // A client viewing the level from another tracks it from its areas, not from a place:
