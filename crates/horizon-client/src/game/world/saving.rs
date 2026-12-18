@@ -866,11 +866,11 @@ impl Game<'_> {
             if !self.region_write_allowed() {
                 return Err(super::region_saves::RegionAbandoned.into());
             }
-            if durable {
+            if durable && terminal_shutdown {
                 self.report_stop_progress(70);
             }
             let result = self.save.flush();
-            if durable {
+            if durable && terminal_shutdown {
                 self.report_stop_progress(84);
             }
             let failed = self.restore_failed_chunks();

@@ -88,6 +88,23 @@ fn stack_for(min_stack: Option<&str>) -> usize {
 /// `LevelLoadProgressTracker.EXPECTED_PLAYER_CHUNKS`: the 7x7 chunks around the spawn.
 const PLAYER_CHUNKS: usize = 49;
 
+/// The shutdown save's progress, 0..100, shared between the server thread and
+/// the window. The server thread keeps its handle after `Game::stop_serving`
+/// takes the serving state, so every save stage can still report.
+#[derive(Clone, Default)]
+pub(in crate::game) struct StopProgress(Arc<AtomicU32>);
+impl StopProgress {
+    fn report(&self, percent: u8) {
+        self.0.fetch_max(u32::from(percent), Ordering::Relaxed);
+    }
+    fn reset(&self) {
+        self.0.store(0, Ordering::Relaxed);
+    }
+    fn fraction(&self) -> f32 {
+        stop_progress_fraction(self.0.load(Ordering::Relaxed))
+    }
+}
+
 /// What the window tells its server thread.
 #[derive(Default)]
 struct Flags {
@@ -118,7 +135,7 @@ struct Flags {
     saving: AtomicBool,
     /// How far the shutdown save has got, 0..100: the window's saving
     /// screen shows it while the server thread finishes the save.
-    stop_progress: AtomicU32,
+    stop_progress: StopProgress,
     /// Splitscreen players joined through memory (offline uuids): let in although the world is
     /// not open to the LAN, and the game no longer pauses while they play.
     split_players: Mutex<Vec<u128>>,
@@ -397,6 +414,7 @@ impl Integrated {
     }
     /// Stop on the server thread; the window polls completion while drawing.
     pub fn request_stop(&self) {
+        self.flags.stop_progress.reset();
         self.flags.request_stop();
     }
     pub fn stopped(&self) -> bool {
@@ -406,7 +424,7 @@ impl Integrated {
     }
     /// The shutdown save's progress, 0.0..=1.0.
     pub fn stop_progress(&self) -> f32 {
-        stop_progress_fraction(self.flags.stop_progress.load(Ordering::Relaxed))
+        self.flags.stop_progress.fraction()
     }
     fn halt(&mut self) -> Result<()> {
         self.request_stop();
@@ -1167,6 +1185,7 @@ impl Game<'_> {
             pending: None,
             load: LoadPhase::default(),
         });
+        self.serving_progress = Some(flags.stop_progress.clone());
         self.publish_world_stations();
         // PlayerList.placeNewPlayer caches the owner's profile before any
         // chunk loads, so a legacy owner name of theirs converts to their
@@ -1229,6 +1248,24 @@ mod stop_progress_tests {
         assert_eq!(super::stop_progress_fraction(100), 1.0);
         assert_eq!(super::stop_progress_fraction(150), 1.0);
     }
+
+    #[test]
+    fn the_shutdown_progress_handle_stays_with_the_game() {
+        // The server keeps this handle after stop_serving ends its serving
+        // state; the window reads the same progress through its flags.
+        let flags = super::Flags::default();
+        let server = flags.stop_progress.clone();
+        server.report(70);
+        assert_eq!(flags.stop_progress.fraction(), 0.70);
+        // A later stage that reports a lower value does not move the bar back.
+        server.report(40);
+        assert_eq!(flags.stop_progress.fraction(), 0.70);
+        server.report(100);
+        assert_eq!(flags.stop_progress.fraction(), 1.0);
+        // The next shutdown save starts from the beginning.
+        flags.stop_progress.reset();
+        assert_eq!(server.fraction(), 0.0);
+    }
 }
 
 /// What the world options screen shows of an integrated server.
@@ -1269,11 +1306,8 @@ impl Game<'_> {
     }
     /// The server thread's side: how far its shutdown save has got (0..100).
     pub(in crate::game) fn report_stop_progress(&self, percent: u8) {
-        if let Some(serving) = &self.serving {
-            serving
-                .flags
-                .stop_progress
-                .store(percent as u32, Ordering::Relaxed);
+        if let Some(progress) = &self.serving_progress {
+            progress.report(percent);
         }
     }
 
@@ -1778,6 +1812,7 @@ pub(super) fn serve_in_place(game: &mut Game<'_>) -> Integrated {
         pending: None,
         load: LoadPhase::default(),
     });
+    game.serving_progress = Some(flags.stop_progress.clone());
     Integrated {
         flags,
         thread: None,
