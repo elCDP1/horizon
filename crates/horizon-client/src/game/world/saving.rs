@@ -35,6 +35,20 @@ enum Stage {
     Quit,
 }
 
+/// The bar's fraction on the closing save screen: the staged close's own
+/// progress, or the integrated server's shutdown save while it runs.
+fn closing_save_bar_progress(
+    stage: &Stage,
+    staged: Option<f32>,
+    server: Option<f32>,
+) -> f32 {
+    match stage {
+        Stage::Server => server.unwrap_or(0.0),
+        _ => staged.unwrap_or(0.0),
+    }
+    .clamp(0.0, 1.0)
+}
+
 /// Joining a stopped server can surface its tick error and immediately end
 /// the event loop. Keep polling export output and its manifest first.
 pub(super) fn integrated_save_ready(stopped: bool, pending_mod_export: bool) -> bool {
@@ -271,7 +285,12 @@ impl Game<'_> {
         // Stop client-side terrain work before the integrated server is shut down. The
         // server's own stop path aborts its workers, but the window's streaming registration
         // is dropped only after the event loop exits and would otherwise wait for queued work.
+        let abort_started = Instant::now();
         self.streaming.abort_generation();
+        log::info!(
+            "Horizon: closing save abort_generation {:.1} ms",
+            abort_started.elapsed().as_secs_f32() * 1000.0
+        );
         if let Some(integrated) = &self.integrated {
             integrated.request_stop();
             self.pending_save = Some(ClosingSave {
@@ -382,11 +401,18 @@ impl Game<'_> {
                     }
                     // Drop/join only after completion; leave_server's teardown
                     // can then run without blocking on the server's writes.
+                    let ready_ms = save.started.elapsed().as_secs_f32() * 1000.0;
+                    let teardown = Instant::now();
                     if save.quit {
                         self.integrated.take().unwrap().stop()?;
                     } else {
                         self.leave_server(save.disconnect_reason.take())?;
                     }
+                    log::info!(
+                        "Horizon: closing save server ready {:.1} ms, leave/join {:.1} ms",
+                        ready_ms,
+                        teardown.elapsed().as_secs_f32() * 1000.0
+                    );
                     Ok(true)
                 }
                 Stage::Generation => {
@@ -551,6 +577,23 @@ impl Game<'_> {
         let Some(save) = &self.pending_save else {
             return Ok(());
         };
+        static CLOSING_FRAMES: std::sync::atomic::AtomicUsize =
+            std::sync::atomic::AtomicUsize::new(0);
+        let frame_no = CLOSING_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        if frame_no <= 3 || frame_no % 25 == 0 {
+            let stage = match &save.stage {
+                Stage::Generation => "generation",
+                Stage::Chunks(_) => "chunks",
+                Stage::Entities(_) => "entities",
+                Stage::Writes => "writes",
+                Stage::Server => "server",
+                Stage::Quit => "quit",
+            };
+            log::info!(
+                "Horizon: closing save frame {frame_no} stage {stage} at {:.1} ms",
+                save.started.elapsed().as_secs_f32() * 1000.0
+            );
+        }
         // A quit with no saving screen draws nothing — unless a screenshot
         // accepted above the gate is still queued or being read back, which
         // only a drawn frame completes; the exit waits for it in
@@ -585,6 +628,11 @@ impl Game<'_> {
             Stage::Writes => Some(0.9),
             _ => None,
         };
+        let bar_progress = closing_save_bar_progress(
+            &save.stage,
+            progress,
+            self.integrated.as_ref().map(|server| server.stop_progress()),
+        );
         let mut replacement = None;
         if !renderer.suspended
             && !matches!(save.stage, Stage::Quit)
@@ -618,7 +666,7 @@ impl Game<'_> {
                 &mut hud,
                 &self.gui.atlas,
                 "Saving world...",
-                progress.unwrap_or(0.0),
+                bar_progress,
             );
         }
         self.renderer
@@ -776,6 +824,7 @@ impl Game<'_> {
             self.save_chunk_tickets()?;
         }
         let deadline = Instant::now() + Duration::from_secs(30);
+        let prep_t = Instant::now();
         loop {
             match self
                 .streaming
@@ -799,6 +848,8 @@ impl Game<'_> {
                 horizon_client::streaming::SaveStep::Pending => unreachable!(),
             }
         }
+        log::info!("Horizon: level save prepare_save {:.1} ms", prep_t.elapsed().as_secs_f32() * 1000.0);
+        let snap_t = Instant::now();
         self.sync_dirty_tick_chunks();
         self.restore_failed_chunks();
         let keys: Vec<_> = self.world.modified.iter().copied().collect();
@@ -824,6 +875,7 @@ impl Game<'_> {
             fence,
             Some(poi_claims),
         )?;
+        log::info!("Horizon: level save snapshot+queue {} chunks {:.1} ms", keys.len(), snap_t.elapsed().as_secs_f32() * 1000.0);
         // A refused submission must leave the next sweep or save able to retry.
         for key in &keys {
             self.world.modified.remove(key);
@@ -833,7 +885,10 @@ impl Game<'_> {
             self.world.modified.autosaved(&keys, Instant::now());
         }
         let mut limbo_error = None;
-        if let Err(error) = self.save_entities_with(false, terminal_shutdown) {
+        let ent_t = Instant::now();
+        let ent_result = self.save_entities_with(false, terminal_shutdown);
+        log::info!("Horizon: level save entities {:.1} ms", ent_t.elapsed().as_secs_f32() * 1000.0);
+        if let Err(error) = ent_result {
             if error.is::<super::persist::LimboEntityReadError>() {
                 limbo_error = Some(error);
             } else {
@@ -847,7 +902,15 @@ impl Game<'_> {
             if !self.region_write_allowed() {
                 return Err(super::region_saves::RegionAbandoned.into());
             }
+            if durable {
+                self.report_stop_progress(70);
+            }
+            let flush_t = Instant::now();
             let result = self.save.flush();
+            log::info!("Horizon: level save flush {:.1} ms", flush_t.elapsed().as_secs_f32() * 1000.0);
+            if durable {
+                self.report_stop_progress(84);
+            }
             let failed = self.restore_failed_chunks();
             result?;
             if let Some(mut census) = census {
@@ -863,7 +926,9 @@ impl Game<'_> {
                 }
             }
             if durable {
+                let dur_t = Instant::now();
                 self.save.ensure_durable()?;
+                log::info!("Horizon: level save ensure_durable {:.1} ms", dur_t.elapsed().as_secs_f32() * 1000.0);
             }
         }
         if !region && mod_api::__private::listened(mod_api::HookId::LevelSave) {
@@ -898,5 +963,28 @@ mod tests {
             Some(now - SCREENSHOT_EXIT_HOLD - Duration::from_secs(1)),
             now
         ));
+    }
+
+    #[test]
+    fn the_saving_screen_bar_follows_the_integrated_server_progress() {
+        // The integrated server's shutdown save has no staged progress: the
+        // bar follows what the server thread reports, within the bar's range.
+        assert_eq!(
+            closing_save_bar_progress(&Stage::Server, None, Some(0.62)),
+            0.62
+        );
+        assert_eq!(closing_save_bar_progress(&Stage::Server, None, None), 0.0);
+        assert_eq!(
+            closing_save_bar_progress(&Stage::Server, None, Some(1.5)),
+            1.0
+        );
+        assert_eq!(
+            closing_save_bar_progress(&Stage::Writes, Some(0.9), Some(0.1)),
+            0.9
+        );
+        assert_eq!(
+            closing_save_bar_progress(&Stage::Chunks(VecDeque::new()), Some(0.25), None),
+            0.25
+        );
     }
 }

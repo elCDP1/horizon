@@ -6542,12 +6542,20 @@ impl Game<'_> {
         self.release_last_unload = None;
         self.applied_far_distance = 0;
         // Dropped before forgetting the cache, or the bundle outlives the world.
+        let t = Instant::now();
         self.end.set_locator(None);
         horizon_client::vanillagen::forget_shared_data();
+        log::info!("Horizon: give_back forget_shared {:.1} ms", t.elapsed().as_secs_f32() * 1000.0);
+        let t = Instant::now();
         horizon_client::structure_blocks::forget_loot_data();
+        log::info!("Horizon: give_back forget_loot {:.1} ms", t.elapsed().as_secs_f32() * 1000.0);
+        let t = Instant::now();
         world_loading::world_data_released();
         horizon_client::light::release_scratch();
+        log::info!("Horizon: give_back world_data/light {:.1} ms", t.elapsed().as_secs_f32() * 1000.0);
+        let t = Instant::now();
         horizon_threads::release_everywhere();
+        log::info!("Horizon: give_back release_everywhere {:.1} ms", t.elapsed().as_secs_f32() * 1000.0);
     }
     fn finish_close_world(&mut self) -> Result<()> {
         self.ambience.clear(&mut self.audio);

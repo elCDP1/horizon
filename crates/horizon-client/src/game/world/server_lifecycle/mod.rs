@@ -278,6 +278,7 @@ impl Game<'_> {
                 Err(shutdown_panic(payload.as_ref()).into())
             }
         };
+        let save_t = std::time::Instant::now();
         let saved = match catch_unwind(AssertUnwindSafe(|| {
             if self.world_adopted && self.session_lock.is_some() {
                 self.save_game_for_shutdown_if_storage_healthy().map(drop)
@@ -291,6 +292,8 @@ impl Game<'_> {
                 Err(shutdown_panic(payload.as_ref()).into())
             }
         };
+        log::info!("Horizon: server finish save_game {:.1} ms", save_t.elapsed().as_secs_f32() * 1000.0);
+        let flush_t = std::time::Instant::now();
         result = result.and(saved);
         // The players were saved before the world, and no player's file is written after it:
         // the sharing ends and the guests are sent away without another save.
@@ -319,6 +322,8 @@ impl Game<'_> {
                 }
             }
         }
+        log::info!("Horizon: server finish close+flush_durable {:.1} ms", flush_t.elapsed().as_secs_f32() * 1000.0);
+        self.report_stop_progress(98);
         if result.is_ok()
             && let Err(payload) =
                 catch_unwind(AssertUnwindSafe(|| self.native_lifecycle_world_closed()))
@@ -335,7 +340,10 @@ impl Game<'_> {
         self.world_writes.clear_error();
         self.session_lock = None;
         super::cauldron_interactions::clear();
+        let clear_t = std::time::Instant::now();
         self.clear_world_parts();
+        log::info!("Horizon: server finish clear_world_parts {:.1} ms", clear_t.elapsed().as_secs_f32() * 1000.0);
+        self.report_stop_progress(100);
         self.world_adopted = false;
         result
     }

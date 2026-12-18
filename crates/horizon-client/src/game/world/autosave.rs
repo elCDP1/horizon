@@ -234,6 +234,8 @@ impl Game<'_> {
         // until save_game_metadata has durably written the matching player files, so a crash in
         // between cannot make an older player file look authoritative without an alert.
         let mut limbo_error = None;
+        self.report_stop_progress(40);
+        let level_t = Instant::now();
         if let Err(error) =
             self.save_level_pass_inner(wait, wait, false, false, terminal_shutdown)
         {
@@ -243,6 +245,9 @@ impl Game<'_> {
                 return Err(error);
             }
         }
+        log::info!("Horizon: save_game level {:.1} ms", level_t.elapsed().as_secs_f32() * 1000.0);
+        self.report_stop_progress(86);
+        let parked_t = Instant::now();
         if let Err(error) =
             self.save_parked_levels_inner(wait, false, false, terminal_shutdown)
         {
@@ -264,8 +269,16 @@ impl Game<'_> {
         } else {
             None
         };
+        log::info!("Horizon: save_game parked {:.1} ms", parked_t.elapsed().as_secs_f32() * 1000.0);
+        self.report_stop_progress(88);
+        let meta_t = Instant::now();
         self.save_game_metadata(wait)?;
+        log::info!("Horizon: save_game metadata {:.1} ms", meta_t.elapsed().as_secs_f32() * 1000.0);
+        self.report_stop_progress(92);
+        let players_t = Instant::now();
         let players_finished = self.finish_player_autosaves(wait)?;
+        log::info!("Horizon: save_game players {:.1} ms", players_t.elapsed().as_secs_f32() * 1000.0);
+        self.report_stop_progress(95);
         if wait
             && let Some(round) = region_round
         {

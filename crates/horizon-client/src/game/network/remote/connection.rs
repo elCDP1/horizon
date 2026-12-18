@@ -946,6 +946,7 @@ impl Game<'_> {
         // The shared world is closing: its invite code ends with it.
         self.friends_lan_closed();
         // Single player's server thread saves the world before the title shows.
+        let stop_t = Instant::now();
         let single_player = match self.integrated.take() {
             Some(server) => {
                 server.stop()?;
@@ -953,6 +954,8 @@ impl Game<'_> {
             }
             None => false,
         };
+        log::info!("Horizon: leave stop {:.1} ms", stop_t.elapsed().as_secs_f32() * 1000.0);
+        let reset_t = Instant::now();
         // A splitscreen player leaving says nothing of where P1 plays.
         if !self.options.split_guest {
             mod_api::content::crash::clear_detail("Server");
@@ -964,6 +967,8 @@ impl Game<'_> {
         self.streaming = Streaming::new(Arc::new(NoTerrain), self.worker_context(), 1);
         self.streaming.paused = true;
         self.reset_client_world(0);
+        log::info!("Horizon: leave reset_client_world {:.1} ms", reset_t.elapsed().as_secs_f32() * 1000.0);
+        let reset_t = Instant::now();
         self.remove_local_player_body();
         // The vehicle went with the level: an id kept here would seat the
         // next login on an entity that is not there.
@@ -972,13 +977,17 @@ impl Game<'_> {
         self.sleeping = None;
         self.sleep_timer = 0;
         self.clear_entities();
+        log::info!("Horizon: leave clear_world_tail {:.1} ms", reset_t.elapsed().as_secs_f32() * 1000.0);
         self.score.board = Default::default();
         self.tab_list = Default::default();
         self.border = Default::default();
         self.native_replaced_screen = None;
         self.set_screen(Screen::Playing);
         self.container = None;
+        let lod_t = Instant::now();
         self.clear_lod();
+        log::info!("Horizon: leave clear_lod {:.1} ms", lod_t.elapsed().as_secs_f32() * 1000.0);
+        let lod_t = Instant::now();
         self.lod_first_load = false;
         self.pending_uploads.clear();
         if let Some(r) = self.renderer.as_mut() {
@@ -990,6 +999,7 @@ impl Game<'_> {
                 r.release_world_memory(self.world.layout());
             }
         }
+        log::info!("Horizon: leave renderer release {:.1} ms", lod_t.elapsed().as_secs_f32() * 1000.0);
         // DisconnectionDetails: what an exception left goes to this screen, or with the world.
         let details = self.disconnect_details.take().unwrap_or_default();
         if transferring {
@@ -998,7 +1008,9 @@ impl Game<'_> {
         // The world is gone; a screen is next, not another world. (A transfer keeps its pages:
         // the next connection follows at once and would only commit them again.)
         // The peak's pages, the worldgen bundle and the loot tables go here (#19332).
+        let mem_t = Instant::now();
         self.give_back_memory_after_world_close();
+        log::info!("Horizon: leave give_back_memory {:.1} ms", mem_t.elapsed().as_secs_f32() * 1000.0);
         let saves = std::env::current_dir()?.join("saves");
         let mut title = self
             .new_title(saves.clone())
