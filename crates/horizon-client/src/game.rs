@@ -8940,7 +8940,7 @@ impl Game<'_> {
             // PanoramaRenderer: the title cube spins at 0.1 degrees per tick, pitched 10 degrees.
             (
                 self.panorama_rotation.update(
-                    self.started.elapsed().as_secs_f32(),
+                    self.started.elapsed().as_secs_f64(),
                     self.settings.file.double("panoramaScrollSpeed") as f32,
                 ),
                 10.0,
