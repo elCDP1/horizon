@@ -609,6 +609,35 @@ impl ChunkMap {
             self.grid_missing -= 1;
         }
     }
+    /// Give back the capacity the maps and grid grew to at a larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.columns.shrink_to_fit();
+        self.near.shrink_to_fit();
+        self.fresh.shrink_to_fit();
+        self.transferred.shrink_to_fit();
+        self.recent_deltas.shrink_to_fit();
+        self.touched.shrink_to_fit();
+        if let Some(loads) = &mut self.recorder_loads {
+            loads.shrink_to_fit();
+        }
+        if self.columns.is_empty() {
+            self.grid = Box::new([]);
+            self.grid_mask = 0;
+            self.grid_shift = 0;
+            self.grid_missing = 0;
+        } else {
+            let shift = if self.columns.len() > 2048 {
+                7
+            } else if self.columns.len() > 128 {
+                6
+            } else {
+                4
+            };
+            if self.grid_mask == 0 || self.grid_shift > shift {
+                self.rebuild_grid(shift);
+            }
+        }
+    }
     pub fn remove(&mut self, key: &Key) -> Option<Arc<Chunk>> {
         let key = &self.canonical(*key);
         let removed_from_grid = if self.grid_mask != 0 {
@@ -951,6 +980,22 @@ pub(crate) mod tests {
             ..Default::default()
         }));
         Arc::new(chunk)
+    }
+
+    #[test]
+    fn shrink_to_fit_gives_back_the_grid_and_map_capacity() {
+        let mut map = ChunkMap::default();
+        for x in 0..300 {
+            map.insert((x, 0), Arc::new(Chunk::empty(x, 0)));
+        }
+        let before = map.grid.len();
+        for x in 0..290 {
+            map.remove(&(x, 0));
+        }
+        map.shrink_to_fit();
+        assert!(map.grid.len() < before);
+        assert!(map.columns.capacity() < 512);
+        assert!(map.get(&(299, 0)).is_some());
     }
 
     #[test]

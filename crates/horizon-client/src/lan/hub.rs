@@ -756,6 +756,12 @@ fn shoulder_changes(now: [Option<i32>; 2], sent: [Option<i32>; 2]) -> Vec<(u8, i
 }
 
 impl Hub {
+    /// Give back the capacity the encoder and guest chunk queues grew to at a larger
+    /// view (`Game::update_world`, #19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.encoder.shrink_to_fit();
+        self.guests.update_all(|g| g.shrink_to_fit());
+    }
     /// Player.getDisplayName: the name formatted for the player's team
     /// (PlayerTeam.formatNameForTeam), suggesting `/tell NAME `, showing the
     /// player on hover and inserting the name.

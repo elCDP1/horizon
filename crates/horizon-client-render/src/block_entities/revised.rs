@@ -114,6 +114,10 @@ impl Revised {
         }
         self.map.insert(pos, entity);
     }
+    pub(super) fn shrink_to_fit(&mut self) {
+        self.map.shrink_to_fit();
+        self.revisions.shrink_to_fit();
+    }
     /// Every block entity of `other` moved in, each with its revision.
     pub(super) fn absorb(&mut self, other: &mut Self) {
         for (pos, entity) in other.map.drain() {

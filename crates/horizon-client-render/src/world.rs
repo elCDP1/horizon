@@ -74,6 +74,9 @@ impl DirtySections {
     pub fn clear(&mut self) {
         self.columns.clear();
     }
+    pub fn shrink_to_fit(&mut self) {
+        self.columns.shrink_to_fit();
+    }
     pub fn is_empty(&self) -> bool {
         self.columns.is_empty()
     }
@@ -376,6 +379,50 @@ impl World {
                     .restore_attachments(*pos, attachments.clone());
             }
         }
+    }
+    /// Give back the capacity the world's maps and scratch grew to at a larger view
+    /// (`Game::update_world`, #19332). The entries left are the smaller view's.
+    pub fn shrink_to_fit(&mut self) {
+        self.chunks.shrink_to_fit();
+        self.dirty_sections.shrink_to_fit();
+        self.immediate_sections.shrink_to_fit();
+        self.dirty_light.shrink_to_fit();
+        self.seam_light.shrink_to_fit();
+        self.light_edits.shrink_to_fit();
+        self.light_checks.shrink_to_fit();
+        self.loaded_entities.shrink_to_fit();
+        self.entities_pending.shrink_to_fit();
+        self.loaded_chunks.shrink_to_fit();
+        self.modified.shrink_to_fit();
+        self.block_entities.shrink_to_fit();
+        self.chest_openers.shrink_to_fit();
+        self.block_names.shrink_to_fit();
+        self.watched_writes.shrink_to_fit();
+        self.inhabited.shrink_to_fit();
+        self.block_log_held.shrink_to_fit();
+        if let Some(log) = &mut self.block_log {
+            log.shrink_to_fit();
+        }
+        if let Some(previous) = &mut self.block_previous {
+            previous.shrink_to_fit();
+        }
+        if let Some(writes) = &mut self.path_writes {
+            writes.shrink_to_fit();
+        }
+        if let Some(writes) = &mut self.recorder_writes {
+            writes.shrink_to_fit();
+        }
+        self.bulk_log.shrink_to_fit();
+        if let Some(log) = &mut self.light_log {
+            log.shrink_to_fit();
+        }
+        self.pois.shrink_to_fit();
+        self.moving_piston_fallback.shrink_to_fit();
+        self.moving_pistons.shrink_to_fit();
+        self.shulkers.shrink_to_fit();
+        self.attachment_syncs.shrink_to_fit();
+        self.attachment_landings.shrink_to_fit();
+        self.watched.shrink_to_fit();
     }
     /// Drop per-column world state (`block_entities`, `block_names`, `inhabited`) for columns
     /// that have already been unloaded and persisted.

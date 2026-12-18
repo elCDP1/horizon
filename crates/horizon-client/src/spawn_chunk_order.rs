@@ -68,6 +68,16 @@ pub struct SpawnChunkTracker {
     sources: Vec<(u128, [i32; 3])>,
 }
 impl SpawnChunkTracker {
+    /// Give back the capacity the tracker maps and queues grew to at a larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.levels.shrink_to_fit();
+        self.computed.shrink_to_fit();
+        self.players.shrink_to_fit();
+        self.sources.shrink_to_fit();
+        for bucket in &mut self.queue.buckets {
+            bucket.shrink_to_fit();
+        }
+    }
     /// A player is in section `[x, y, z]`: one that just joined is added
     /// (`ChunkMap.updatePlayerStatus`), one that changed section leaves its
     /// old one and is added to the new one (`ChunkMap.move`). A move between

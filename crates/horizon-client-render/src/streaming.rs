@@ -1275,6 +1275,11 @@ impl GenerationScan {
         }
         true
     }
+    fn shrink_to_fit(&mut self) {
+        self.extra.shrink_to_fit();
+        self.forced.shrink_to_fit();
+        self.plan.shrink_to_fit();
+    }
     fn remember(&mut self, ranges: Ranges<'_>, world: &World) {
         self.exhausted = true;
         self.center = ranges.center;
@@ -3580,7 +3585,16 @@ impl Streaming {
         self.gone_scratch.shrink_to_fit();
         self.mesh_candidates_scratch.shrink_to_fit();
         self.mesh_columns_scratch.shrink_to_fit();
+        self.mesh_jobs_scratch.shrink_to_fit();
         self.light_log.shrink_to_fit();
+        self.foreign.shrink_to_fit();
+        self.failed.shrink_to_fit();
+        self.generation_scan.shrink_to_fit();
+        self.decoration_order.shrink_to_fit();
+        self.queue_basis.shrink_to_fit();
+        self.extra.shrink_to_fit();
+        self.cover = None;
+        self.forced_cover = None;
     }
     /// Save what generation holds outside the world: the proto chunks
     /// decoration wrote to. With `wait`, the decorations, columns and saves
@@ -5219,6 +5233,22 @@ mod tests {
     /// (every chunk measured, sorted by distance, the new ones ranked in that
     /// order, then all sorted by rank), and ranks the new ones the same way,
     /// whatever order the chunks are listed in.
+    #[test]
+    fn shrink_to_fit_drops_generation_scan_capacity() {
+        let mut scan = GenerationScan::default();
+        scan.plan = (0..10_000).map(|i| (i as i64, i as i32, 0)).collect();
+        scan.plan.reserve(10_000);
+        scan.extra = vec![((0, 0), 4); 100];
+        scan.extra.reserve(100);
+        scan.forced = (0..100).map(|i| (i, 0)).collect();
+        scan.forced.reserve(100);
+        let before = scan.plan.capacity();
+        scan.shrink_to_fit();
+        assert_eq!(scan.plan.capacity(), scan.plan.len());
+        assert!(scan.plan.capacity() < before);
+        assert_eq!(scan.extra.capacity(), scan.extra.len());
+    }
+
     #[test]
     fn retain_drops_out_of_range_generating_ranks_before_pregen() {
         let forced = HashSet::new();

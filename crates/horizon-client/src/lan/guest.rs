@@ -808,6 +808,28 @@ pub struct Guest {
 }
 
 impl Guest {
+    /// Give back the capacity the chunk queues and per-guest scratch grew to at a
+    /// larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.sent_chunks.shrink_to_fit();
+        self.far_sent_chunks.shrink_to_fit();
+        self.watched.shrink_to_fit();
+        self.chunk_queue.shrink_to_fit();
+        self.far_queue.shrink_to_fit();
+        self.inbox.shrink_to_fit();
+        self.moves.shrink_to_fit();
+        self.sent_effects.shrink_to_fit();
+        self.sent_boss_bars.shrink_to_fit();
+        self.menu_sent.shrink_to_fit();
+        self.ender_items.shrink_to_fit();
+        self.native_menu.shrink_to_fit();
+        self.properties.shrink_to_fit();
+        self.profile_overrides.shrink_to_fit();
+        self.debug_subscriptions.shrink_to_fit();
+        self.use_on_waits.shrink_to_fit();
+        self.move_packet_queue.shrink_to_fit();
+        self.player_displacements.shrink_to_fit();
+    }
     /// Mark the change of owner on the same log timeline as movement corrections and deaths.
     pub fn trace_handoff(&self, reason: &str) {
         if trace_movement() {

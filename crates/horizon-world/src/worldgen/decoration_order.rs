@@ -95,6 +95,11 @@ impl DecorationOrder {
         self.rank.retain(|&(x, z), _| keep(x, z));
     }
 
+    /// Give back the capacity the rank map grew to at a larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.rank.shrink_to_fit();
+    }
+
     /// Every ranked chunk, lowest rank first.
     pub fn ordered(&self) -> Vec<(i32, i32)> {
         let mut all: Vec<_> = self.rank.iter().map(|(&k, &r)| (r, k)).collect();
