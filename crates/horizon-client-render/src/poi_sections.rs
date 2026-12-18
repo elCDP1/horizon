@@ -116,7 +116,7 @@ fn list<'a, T: Copy>(
 impl<T: Copy> PoiSections<T> {
     /// Drop the lists of sections no longer resident and give back the maps' capacity (#19332).
     pub fn shrink_to_fit(&mut self) {
-        let mut lists = self.sections.lock().unwrap();
+        let mut lists = self.sections.lock().unwrap_or_else(|e| e.into_inner());
         lists.prune();
         lists.by_column.shrink_to_fit();
         for column in lists.by_column.values_mut() {

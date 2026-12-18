@@ -5229,10 +5229,6 @@ fn checkout_protos(
 mod tests {
     use super::*;
 
-    /// The queue hands out the wanted chunks in the order the full sort did
-    /// (every chunk measured, sorted by distance, the new ones ranked in that
-    /// order, then all sorted by rank), and ranks the new ones the same way,
-    /// whatever order the chunks are listed in.
     #[test]
     fn shrink_to_fit_drops_generation_scan_capacity() {
         let mut scan = GenerationScan::default();
@@ -5249,6 +5245,10 @@ mod tests {
         assert_eq!(scan.extra.capacity(), scan.extra.len());
     }
 
+    /// The queue hands out the wanted chunks in the order the full sort did
+    /// (every chunk measured, sorted by distance, the new ones ranked in that
+    /// order, then all sorted by rank), and ranks the new ones the same way,
+    /// whatever order the chunks are listed in.
     #[test]
     fn retain_drops_out_of_range_generating_ranks_before_pregen() {
         let forced = HashSet::new();
