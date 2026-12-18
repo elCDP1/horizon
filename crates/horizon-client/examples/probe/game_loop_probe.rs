@@ -163,6 +163,8 @@ fn limit(c: &Value, out: &mut impl Write) -> Result<()> {
         has_level: b(&c["level"]),
         has_screen: b(&c["screen"]),
         has_overlay: b(&c["overlay"]),
+        // Vanilla parity cases have no Horizon display rate: keep vanilla's 60.
+        display_hz: c["hz"].as_i64().unwrap_or(0) as i32,
     };
     let reason = window::throttle_reason(ctx);
     let name = match reason {
