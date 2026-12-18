@@ -234,6 +234,7 @@ impl Game<'_> {
         // until save_game_metadata has durably written the matching player files, so a crash in
         // between cannot make an older player file look authoritative without an alert.
         let mut limbo_error = None;
+        self.report_stop_progress(40);
         if let Err(error) =
             self.save_level_pass_inner(wait, wait, false, false, terminal_shutdown)
         {
@@ -243,6 +244,7 @@ impl Game<'_> {
                 return Err(error);
             }
         }
+        self.report_stop_progress(86);
         if let Err(error) =
             self.save_parked_levels_inner(wait, false, false, terminal_shutdown)
         {
@@ -264,8 +266,11 @@ impl Game<'_> {
         } else {
             None
         };
+        self.report_stop_progress(88);
         self.save_game_metadata(wait)?;
+        self.report_stop_progress(92);
         let players_finished = self.finish_player_autosaves(wait)?;
+        self.report_stop_progress(95);
         if wait
             && let Some(round) = region_round
         {

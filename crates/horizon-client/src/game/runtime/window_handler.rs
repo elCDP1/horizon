@@ -485,7 +485,22 @@ impl Game<'_> {
                 Ok(true) => event_loop.exit(),
                 Ok(false) => {
                     if let Some(window) = &self.window {
-                        window.request_redraw();
+                        if synthesizes_the_frame(
+                            self.options.offscreen,
+                            self.options.paced_by_split,
+                            self.scripted_run(),
+                            self.frame_drawn,
+                        ) {
+                            let id = window.id();
+                            self.handle_window_event(
+                                event_loop,
+                                id,
+                                WindowEvent::RedrawRequested,
+                                input_trace::InputOrigin::Game,
+                            );
+                        } else {
+                            window.request_redraw();
+                        }
                     }
                     // Yield between polls even when disk I/O is slow.
                     event_loop.set_control_flow(ControlFlow::WaitUntil(

@@ -116,6 +116,9 @@ struct Flags {
     legacy_rules: AtomicBool,
     /// `MinecraftServer.isCurrentlySaving`: the server is autosaving.
     saving: AtomicBool,
+    /// How far the shutdown save has got, 0..100: the window's saving
+    /// screen shows it while the server thread finishes the save.
+    stop_progress: AtomicU32,
     /// Splitscreen players joined through memory (offline uuids): let in although the world is
     /// not open to the LAN, and the game no longer pauses while they play.
     split_players: Mutex<Vec<u128>>,
@@ -400,6 +403,10 @@ impl Integrated {
         self.thread
             .as_ref()
             .is_none_or(|thread| thread.is_finished())
+    }
+    /// The shutdown save's progress, 0.0..=1.0.
+    pub fn stop_progress(&self) -> f32 {
+        stop_progress_fraction(self.flags.stop_progress.load(Ordering::Relaxed))
     }
     fn halt(&mut self) -> Result<()> {
         self.request_stop();
@@ -1187,6 +1194,7 @@ impl Game<'_> {
     /// `MinecraftServer.stopServer`: the players are saved and sent away,
     /// then the world is saved.
     pub(super) fn stop_integrated(&mut self, crashed: bool) -> Result<()> {
+        self.report_stop_progress(5);
         self.land_residents();
         // The integrated server's nameToIdCache goes with the server.
         super::dedicated::clear_user_cache();
@@ -1203,7 +1211,23 @@ impl Game<'_> {
         if has_remote_guests {
             std::thread::sleep(Duration::from_millis(50));
         }
+        self.report_stop_progress(25);
         self.finish_server_save(crashed)
+    }
+}
+
+fn stop_progress_fraction(percent: u32) -> f32 {
+    percent.min(100) as f32 / 100.0
+}
+
+#[cfg(test)]
+mod stop_progress_tests {
+    #[test]
+    fn the_saving_screen_progress_stays_within_the_bar() {
+        assert_eq!(super::stop_progress_fraction(0), 0.0);
+        assert_eq!(super::stop_progress_fraction(57), 0.57);
+        assert_eq!(super::stop_progress_fraction(100), 1.0);
+        assert_eq!(super::stop_progress_fraction(150), 1.0);
     }
 }
 
@@ -1242,6 +1266,15 @@ impl Game<'_> {
         }
         // What a mod switched on for this server (packet counting, mob sampling) ends with it.
         self.stop_mod_diagnostics();
+    }
+    /// The server thread's side: how far its shutdown save has got (0..100).
+    pub(in crate::game) fn report_stop_progress(&self, percent: u8) {
+        if let Some(serving) = &self.serving {
+            serving
+                .flags
+                .stop_progress
+                .store(percent as u32, Ordering::Relaxed);
+        }
     }
 
     /// Whether this game is an integrated server's.

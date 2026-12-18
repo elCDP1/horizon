@@ -319,6 +319,7 @@ impl Game<'_> {
                 }
             }
         }
+        self.report_stop_progress(98);
         if result.is_ok()
             && let Err(payload) =
                 catch_unwind(AssertUnwindSafe(|| self.native_lifecycle_world_closed()))
@@ -336,6 +337,7 @@ impl Game<'_> {
         self.session_lock = None;
         super::cauldron_interactions::clear();
         self.clear_world_parts();
+        self.report_stop_progress(100);
         self.world_adopted = false;
         result
     }
