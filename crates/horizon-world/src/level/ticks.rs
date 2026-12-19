@@ -78,6 +78,21 @@ impl Default for Ticks {
     }
 }
 impl Ticks {
+    /// Give back the capacity the tick maps and queues grew to at a larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.blocks.shrink_to_fit();
+        self.fluids.shrink_to_fit();
+        self.comparator_outputs.shrink_to_fit();
+        self.torch_toggles.shrink_to_fit();
+        self.moving_pistons.shrink_to_fit();
+        self.moving_piston_ids.shrink_to_fit();
+        self.piston_pushes.shrink_to_fit();
+        self.block_events.shrink_to_fit();
+        self.block_event_keys.shrink_to_fit();
+        if let Some(capture) = &mut self.capture {
+            capture.shrink_to_fit();
+        }
+    }
     /// `random_tick_seed` seeds `Level.randValue` (vanilla draws it from a
     /// thread-local random at level construction).
     pub fn new(random_tick_seed: i32) -> Self {

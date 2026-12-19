@@ -28,6 +28,15 @@ impl Default for DeadlineIndex {
     }
 }
 impl DeadlineIndex {
+    pub(super) fn shrink_to_fit(&mut self) {
+        let mut capacity = 32;
+        while self.size * 4 >= capacity * 3 {
+            capacity *= 2;
+        }
+        if capacity < self.capacity() {
+            self.rehash(capacity);
+        }
+    }
     fn capacity(&self) -> usize {
         self.keys.len() - 1
     }
@@ -172,5 +181,37 @@ impl DeadlineIndex {
             }
         }
         self.min_deadline = next_min;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shrink_to_fit_keeps_entries_and_deadlines() {
+        let mut index = DeadlineIndex::default();
+        for key in 1..=1000 {
+            index.put(key, key * 10);
+        }
+        let before = index.capacity();
+        // Visit removal does not shrink the index itself.
+        index.visit(|key, _| key <= 990);
+        assert_eq!(index.size, 10);
+        index.shrink_to_fit();
+        assert!(index.capacity() < before);
+        assert_eq!(index.size, 10);
+        for key in 991..=1000 {
+            let slot = index.find(key);
+            assert_eq!(index.keys[slot], key);
+            assert_eq!(index.values[slot], key * 10);
+        }
+        for key in [1, 500, 990] {
+            let slot = index.find(key);
+            assert_eq!(index.keys[slot], 0);
+        }
+        assert_eq!(index.min_deadline, 9910);
+        assert!(index.has_due(9910));
+        assert!(!index.has_due(9909));
     }
 }

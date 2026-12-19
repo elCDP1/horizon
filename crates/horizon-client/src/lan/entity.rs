@@ -123,6 +123,17 @@ pub struct EntityState {
 }
 
 impl EntityState {
+    /// Give back the capacity the per-entity vectors grew to at a larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.kind.shrink_to_fit();
+        if let Some(steps) = &mut self.minecart_steps {
+            steps.shrink_to_fit();
+        }
+        self.meta.shrink_to_fit();
+        self.defaults.shrink_to_fit();
+        self.equipment.shrink_to_fit();
+        self.attributes.shrink_to_fit();
+    }
     fn reset_fields(&mut self, id: i32, uuid: u128, kind: &str) {
         self.id = id;
         self.uuid = uuid;
@@ -194,6 +205,14 @@ pub struct States {
 }
 
 impl States {
+    /// Give back the capacity the state list grew to at a larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.list.shrink_to_fit();
+        self.resolved.shrink_to_fit();
+        for e in &mut self.list {
+            e.shrink_to_fit();
+        }
+    }
     /// Start a new tick's states.
     pub fn clear(&mut self) {
         self.len = 0;

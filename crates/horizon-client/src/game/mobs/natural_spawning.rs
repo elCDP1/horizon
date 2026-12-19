@@ -243,6 +243,23 @@ fn square_reach() -> &'static (Vec<u16>, Vec<u16>) {
     &REACH
 }
 impl SpawnScratch {
+    /// Give back the capacity the spawn scratch grew to at a larger view (#19332).
+    pub(super) fn shrink_to_fit(&mut self) {
+        self.candidates.shrink_to_fit();
+        self.tracker.shrink_to_fit();
+        self.chunks.shrink_to_fit();
+        self.groups.shrink_to_fit();
+        self.group_of.shrink_to_fit();
+        self.union.shrink_to_fit();
+        self.group_slots.shrink_to_fit();
+        self.close.shrink_to_fit();
+        self.marked.shrink_to_fit();
+        self.group_index.shrink_to_fit();
+        self.grid.shrink_to_fit();
+        self.slot_index.shrink_to_fit();
+        self.spawn_players.shrink_to_fit();
+        self.spawn_buffers.shrink_to_fit();
+    }
     fn chunk(p: &LevelPlayer) -> (i32, i32) {
         (
             p.position.x.floor() as i32 >> 4,

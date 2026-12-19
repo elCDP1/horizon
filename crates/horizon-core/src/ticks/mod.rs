@@ -1028,6 +1028,18 @@ pub struct LevelTicks {
     collecting: bool,
 }
 impl LevelTicks {
+    /// Give back the capacity the tick maps and queues grew to at a larger view (#19332).
+    pub fn shrink_to_fit(&mut self) {
+        self.chunks.shrink_to_fit();
+        self.deadlines.shrink_to_fit();
+        self.dirty_chunks.shrink_to_fit();
+        self.containers_to_tick.shrink_to_fit();
+        self.polled_chunks.shrink_to_fit();
+        self.polled_arena.shrink_to_fit();
+        self.to_run.shrink_to_fit();
+        self.already_run.shrink_to_fit();
+        self.to_run_set.shrink_to_fit();
+    }
     pub fn add_chunk(&mut self, pos: ChunkPos, ticks: ChunkTicks) -> Result<(), TickError> {
         let key = pos.pack();
         if self.chunks.contains_key(&key) {

@@ -849,8 +849,13 @@ impl Game<'_> {
                 self.release_last_unload = None;
                 renderer.release_settled_memory();
                 self.streaming.shrink_to_fit();
-                self.world.chunks.shrink_to_fit();
-                self.world.inhabited.shrink_to_fit();
+                self.world.shrink_to_fit();
+                self.tick_chunks.shrink_to_fit();
+                self.block_ticks.shrink_to_fit();
+                self.spawn_scratch.shrink_to_fit();
+                if let Some(host) = self.lan.as_mut() {
+                    host.shrink_to_fit();
+                }
                 self.pending_uploads.shrink_to_fit();
                 horizon_threads::release_everywhere();
                 log::info!("{}", horizon_threads::release_summary());
@@ -913,11 +918,13 @@ impl Game<'_> {
             self.release_when_settled = false;
             self.release_last_unload = None;
             self.streaming.shrink_to_fit();
-            self.world.chunks.shrink_to_fit();
-            self.world.inhabited.shrink_to_fit();
+            self.world.shrink_to_fit();
+            self.tick_chunks.shrink_to_fit();
+            self.block_ticks.shrink_to_fit();
+            self.spawn_scratch.shrink_to_fit();
             self.streaming.forget_kept_starts();
             if let Some(host) = self.lan.as_mut() {
-                host.hub.encoder.shrink_to_fit();
+                host.shrink_to_fit();
             }
             horizon_threads::release_everywhere();
             log::info!("{}", horizon_threads::release_summary());

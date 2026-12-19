@@ -12,6 +12,9 @@ impl<T> Default for Heap<T> {
     }
 }
 impl<T: Copy + PartialEq> Heap<T> {
+    pub(super) fn shrink_to_fit(&mut self) {
+        self.values.shrink_to_fit();
+    }
     pub(super) fn peek(&self) -> Option<T> {
         self.values.first().copied()
     }

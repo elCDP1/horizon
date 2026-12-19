@@ -3629,6 +3629,10 @@ impl Streaming {
         self.failed.shrink_to_fit();
         self.generation_scan.shrink_to_fit();
         self.decoration_order.shrink_to_fit();
+        self.queue_basis.shrink_to_fit();
+        self.extra.shrink_to_fit();
+        self.cover = None;
+        self.forced_cover = None;
     }
     /// Save what generation holds outside the world: the proto chunks
     /// decoration wrote to. With `wait`, the decorations, columns and saves
@@ -5262,6 +5266,24 @@ fn checkout_protos(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shrink_to_fit_drops_generation_scan_capacity() {
+        let mut scan = GenerationScan {
+            plan: (0..10_000).map(|i| (i as i64, i, 0)).collect(),
+            ..Default::default()
+        };
+        scan.plan.reserve(10_000);
+        scan.extra = vec![((0, 0), 4); 100];
+        scan.extra.reserve(100);
+        scan.forced = (0..100).map(|i| (i, 0)).collect();
+        scan.forced.reserve(100);
+        let before = scan.plan.capacity();
+        scan.shrink_to_fit();
+        assert_eq!(scan.plan.capacity(), scan.plan.len());
+        assert!(scan.plan.capacity() < before);
+        assert_eq!(scan.extra.capacity(), scan.extra.len());
+    }
 
     /// The queue hands out the wanted chunks in the order the full sort did
     /// (every chunk measured, sorted by distance, the new ones ranked in that

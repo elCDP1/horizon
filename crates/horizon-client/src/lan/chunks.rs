@@ -1523,15 +1523,14 @@ impl ChunkEncoder {
         self.enforce_budget();
     }
 
-    /// Drops dead section/heightmap cache entries and shrinks oversized backing
-    /// tables after a view-distance shrink settles (#19332).
+    /// Drops dead section/heightmap cache entries and gives back backing-table
+    /// capacity after a view-distance shrink settles (#19332).
     pub fn shrink_to_fit(&self) {
         {
             let mut cache = self.cache.lock().unwrap();
             cache.retain_live(Why::Dead);
-            if cache.seen.capacity() > cache.seen.len().saturating_mul(2).max(1024) {
-                cache.seen.shrink_to_fit();
-            }
+            cache.map.shrink_to_fit();
+            cache.seen.shrink_to_fit();
         }
         let mut heights = self.heights.lock().unwrap();
         let dead: Vec<_> = heights
@@ -1547,6 +1546,9 @@ impl ChunkEncoder {
             forget_heights(&mut heights, key, Why::Dead);
         }
         heights.shrink_to_fit();
+        for h in heights.values_mut() {
+            h.sections.shrink_to_fit();
+        }
     }
 
     /// Drop the sections and heightmaps read longest ago while the three caches hold more
@@ -3897,6 +3899,32 @@ mod tests {
                     .all(|e| e.wire.is_none())
             );
         }
+    }
+
+    #[test]
+    fn shrink_to_fit_gives_back_the_section_map_capacity() {
+        let encoder = encoder();
+        let mut chunks = Vec::new();
+        for x in 0..256 {
+            let mut chunk = Chunk::empty(x, 0);
+            for s in &mut chunk.sections {
+                *s = Arc::new((**s).clone());
+            }
+            for s in &chunk.sections {
+                encoder.cache.lock().unwrap().entry(&encoder.coder, s);
+            }
+            chunks.push(chunk);
+        }
+        drop(chunks);
+        {
+            let mut cache = encoder.cache.lock().unwrap();
+            cache.retain_live(Why::Dead);
+            assert!(cache.is_empty());
+        }
+        let before = encoder.cache.lock().unwrap().capacity();
+        encoder.shrink_to_fit();
+        let after = encoder.cache.lock().unwrap().capacity();
+        assert!(after < before, "capacity {before} -> {after}");
     }
 
     #[test]
