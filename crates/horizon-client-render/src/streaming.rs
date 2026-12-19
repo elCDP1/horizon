@@ -5269,8 +5269,10 @@ mod tests {
 
     #[test]
     fn shrink_to_fit_drops_generation_scan_capacity() {
-        let mut scan = GenerationScan::default();
-        scan.plan = (0..10_000).map(|i| (i as i64, i as i32, 0)).collect();
+        let mut scan = GenerationScan {
+            plan: (0..10_000).map(|i| (i as i64, i, 0)).collect(),
+            ..Default::default()
+        };
         scan.plan.reserve(10_000);
         scan.extra = vec![((0, 0), 4); 100];
         scan.extra.reserve(100);
