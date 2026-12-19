@@ -493,7 +493,7 @@ impl Game<'_> {
                         if synthesizes_the_frame(
                             self.options.offscreen,
                             self.options.paced_by_split,
-                            self.scripted_run(),
+                            self.has_scripted_frames(),
                             self.frame_drawn,
                         ) {
                             let id = window.id();
