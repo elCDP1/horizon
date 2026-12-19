@@ -330,7 +330,7 @@ impl Loading {
         self.menu.frame_drawn((batch.width, batch.height));
         let mut frame = loading_frame(&batch);
         frame.yaw = self.panorama_rotation.update(
-            self.started.elapsed().as_secs_f32(),
+            self.started.elapsed().as_secs_f64(),
             self.settings.file.double("panoramaScrollSpeed") as f32,
         );
         if let Some(renderer) = &mut self.renderer {

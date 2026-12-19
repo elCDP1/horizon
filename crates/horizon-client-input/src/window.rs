@@ -81,6 +81,10 @@ pub struct FrameContext {
     pub has_level: bool,
     pub has_screen: bool,
     pub has_overlay: bool,
+    /// The monitor's refresh rate in whole Hz, or 0 when it is unknown.
+    /// Horizon uses it to pace out-of-level menus at the display's rate
+    /// instead of vanilla's fixed 60, capped by `option_limit`.
+    pub display_hz: i32,
 }
 
 /// `getThrottleReason`.
@@ -105,13 +109,22 @@ pub fn throttle_reason(c: FrameContext) -> ThrottleReason {
     }
 }
 
-/// `getFramerateLimit`.
+/// `getFramerateLimit`, with Horizon menu pacing: a focused out-of-level
+/// menu may run at the display's refresh rate (never above the Max Framerate
+/// option) instead of a fixed 60, while the renderer still caps pixels to the
+/// display. Unknown displays and unfocused windows stay at vanilla's 60.
 pub fn framerate_limit(option_limit: i32, c: FrameContext) -> i32 {
     match throttle_reason(c) {
         ThrottleReason::None => option_limit,
         ThrottleReason::WindowIconified | ThrottleReason::LongAfk => 10,
         ThrottleReason::ShortAfk => option_limit.min(30),
-        ThrottleReason::OutOfLevelMenu => 60,
+        ThrottleReason::OutOfLevelMenu => {
+            if c.focused && c.display_hz > 0 && option_limit > 0 {
+                option_limit.min(c.display_hz)
+            } else {
+                60
+            }
+        }
     }
 }
 
@@ -908,6 +921,69 @@ mod tests {
         fn spin(&mut self) {
             self.now += 1000;
         }
+    }
+
+    #[test]
+    fn a_focused_menu_runs_at_the_display_rate_within_the_fps_cap() {
+        let base = FrameContext {
+            inactivity: InactivityFpsLimit::Minimized,
+            iconified: false,
+            focused: true,
+            exclusive_fullscreen: false,
+            now_ms: 0,
+            latest_input_ms: 0,
+            has_level: false,
+            has_screen: true,
+            has_overlay: false,
+            display_hz: 144,
+        };
+        // The title and other out-of-level menus follow the display, not a fixed 60.
+        assert_eq!(framerate_limit(260, base), 144);
+        // Max Framerate still caps the menu.
+        assert_eq!(framerate_limit(120, base), 120);
+        assert_eq!(framerate_limit(30, base), 30);
+        // Unknown display rates and unfocused windows keep vanilla's 60.
+        assert_eq!(
+            framerate_limit(
+                260,
+                FrameContext {
+                    display_hz: 0,
+                    ..base
+                }
+            ),
+            60
+        );
+        assert_eq!(
+            framerate_limit(
+                260,
+                FrameContext {
+                    focused: false,
+                    ..base
+                }
+            ),
+            60
+        );
+        // The other throttles and in-game play are unchanged.
+        assert_eq!(
+            framerate_limit(
+                260,
+                FrameContext {
+                    has_level: true,
+                    ..base
+                }
+            ),
+            260
+        );
+        assert_eq!(
+            framerate_limit(
+                260,
+                FrameContext {
+                    iconified: true,
+                    ..base
+                }
+            ),
+            10
+        );
     }
 
     #[test]

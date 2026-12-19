@@ -35,6 +35,20 @@ enum Stage {
     Quit,
 }
 
+/// The bar's fraction on the closing save screen: the staged close's own
+/// progress, or the integrated server's shutdown save while it runs.
+fn closing_save_bar_progress(
+    stage: &Stage,
+    staged: Option<f32>,
+    server: Option<f32>,
+) -> f32 {
+    match stage {
+        Stage::Server => server.unwrap_or(0.0),
+        _ => staged.unwrap_or(0.0),
+    }
+    .clamp(0.0, 1.0)
+}
+
 /// Joining a stopped server can surface its tick error and immediately end
 /// the event loop. Keep polling export output and its manifest first.
 pub(super) fn integrated_save_ready(stopped: bool, pending_mod_export: bool) -> bool {
@@ -585,6 +599,11 @@ impl Game<'_> {
             Stage::Writes => Some(0.9),
             _ => None,
         };
+        let bar_progress = closing_save_bar_progress(
+            &save.stage,
+            progress,
+            self.integrated.as_ref().map(|server| server.stop_progress()),
+        );
         let mut replacement = None;
         if !renderer.suspended
             && !matches!(save.stage, Stage::Quit)
@@ -618,7 +637,7 @@ impl Game<'_> {
                 &mut hud,
                 &self.gui.atlas,
                 "Saving world...",
-                progress.unwrap_or(0.0),
+                bar_progress,
             );
         }
         self.renderer
@@ -847,7 +866,13 @@ impl Game<'_> {
             if !self.region_write_allowed() {
                 return Err(super::region_saves::RegionAbandoned.into());
             }
+            if durable && terminal_shutdown {
+                self.report_stop_progress(70);
+            }
             let result = self.save.flush();
+            if durable && terminal_shutdown {
+                self.report_stop_progress(84);
+            }
             let failed = self.restore_failed_chunks();
             result?;
             if let Some(mut census) = census {
@@ -898,5 +923,28 @@ mod tests {
             Some(now - SCREENSHOT_EXIT_HOLD - Duration::from_secs(1)),
             now
         ));
+    }
+
+    #[test]
+    fn the_saving_screen_bar_follows_the_integrated_server_progress() {
+        // The integrated server's shutdown save has no staged progress: the
+        // bar follows what the server thread reports, within the bar's range.
+        assert_eq!(
+            closing_save_bar_progress(&Stage::Server, None, Some(0.62)),
+            0.62
+        );
+        assert_eq!(closing_save_bar_progress(&Stage::Server, None, None), 0.0);
+        assert_eq!(
+            closing_save_bar_progress(&Stage::Server, None, Some(1.5)),
+            1.0
+        );
+        assert_eq!(
+            closing_save_bar_progress(&Stage::Writes, Some(0.9), Some(0.1)),
+            0.9
+        );
+        assert_eq!(
+            closing_save_bar_progress(&Stage::Chunks(VecDeque::new()), Some(0.25), None),
+            0.25
+        );
     }
 }

@@ -403,14 +403,15 @@ impl Panorama {
 /// back to a different point on the cube. `now` is monotonic seconds.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Rotation {
-    last: f32,
-    yaw: f32,
+    // f64: f32 seconds lose frame-sized steps after days of uptime.
+    last: f64,
+    yaw: f64,
 }
 impl Rotation {
-    pub fn update(&mut self, now: f32, speed: f32) -> f32 {
-        self.yaw = (self.yaw - (now - self.last).max(0.0) * 2.0 * speed) % 360.0;
+    pub fn update(&mut self, now: f64, speed: f32) -> f32 {
+        self.yaw = (self.yaw - (now - self.last).max(0.0) * 2.0 * f64::from(speed)) % 360.0;
         self.last = now;
-        self.yaw
+        self.yaw as f32
     }
 }
 
@@ -493,6 +494,19 @@ mod tests {
         assert_eq!(rotation.update(10.0, 0.0), -10.0);
         assert_eq!(rotation.update(12.0, 0.5), -12.0);
         assert_eq!(rotation.update(13.0, 1.0), -14.0);
+    }
+
+    #[test]
+    fn rotation_keeps_moving_after_a_long_uptime() {
+        // Two and a half years of uptime: f32 seconds step by several seconds
+        // per tick, leaving the panorama still for many frames at a time.
+        let start = 80_000_000.0f64;
+        let frame = 1.0 / 144.0;
+        let mut rotation = Rotation::default();
+        let a = rotation.update(start, 1.0);
+        let b = rotation.update(start + frame, 1.0);
+        assert_ne!(a, b, "the panorama must move every frame at any uptime");
+        assert!((a - b).abs() < 0.02);
     }
 
     #[test]

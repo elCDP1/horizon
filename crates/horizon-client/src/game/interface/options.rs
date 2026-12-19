@@ -994,6 +994,12 @@ impl Game<'_> {
             has_level: self.title.is_none(),
             has_screen: self.title.is_some() || self.screen != super::Screen::Playing,
             has_overlay: false,
+            display_hz: self
+                .window
+                .as_ref()
+                .and_then(|w| w.current_monitor())
+                .and_then(|m| m.refresh_rate_millihertz())
+                .map_or(0, |mhz| ((mhz + 500) / 1000) as i32),
         };
         resolve_framerate_limit(
             framerate_limit(self.settings.max_fps as i32, context),
