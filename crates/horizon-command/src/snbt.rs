@@ -281,6 +281,13 @@ mod error_tests {
     }
 
     #[test]
+    fn trailing_comma_diagnostics_match_vanilla() {
+        assert_fails("{,}", "argument.literal.incorrect", &["\""], 1);
+        assert_fails("[,]", "argument.literal.incorrect", &["B"], 1);
+        assert_fails("[I;,]", "argument.literal.incorrect", &["+"], 3);
+    }
+
+    #[test]
     fn string_escape_errors_keep_their_key_and_cursor() {
         // An unknown escape fails as the first escape literal, at the letter.
         assert_fails("{v:'\\q'}", "argument.literal.incorrect", &["b"], 5);

@@ -646,10 +646,20 @@ impl<'a> Parser<'a> {
         Ok(values)
     }
     fn sign(&mut self) -> bool {
-        self.eat(b'-') || {
-            self.eat(b'+');
-            false
+        let start = self.cursor;
+        if self.eat(b'-') {
+            return true;
         }
+        if self.eat(b'+') {
+            return false;
+        }
+        // An integer literal may start with a sign; vanilla reports the failed
+        // `+` terminal at this position (e.g. `[I;,]` expects literal `+`).
+        self.skip();
+        let cursor = self.cursor;
+        self.record_literal(cursor, "+", &["+"]);
+        self.cursor = start;
+        false
     }
     fn digits(&mut self, radix: u32) -> Result<Option<Cow<'a, str>>, SnbtError> {
         self.skip();
