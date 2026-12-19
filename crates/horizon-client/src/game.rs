@@ -2122,6 +2122,9 @@ struct Game<'a> {
     level_shapes: horizon_client::chunk::LevelShapes,
     /// This game is that server thread's (game/world/integrated.rs).
     serving: Option<integrated::Serving>,
+    /// The serving server's shutdown-save progress, kept after `stop_serving`
+    /// ends the serving state (game/world/integrated.rs).
+    serving_progress: Option<integrated::StopProgress>,
     /// The dedicated server's run in flight, for a worker's panic to stop and
     /// save it (game/interface/dedicated/mod.rs, `EmergencyStop`).
     emergency_save: Option<std::sync::Arc<dedicated::EmergencyStop>>,
@@ -11996,6 +11999,7 @@ impl<'a> Game<'a> {
             integrated: None,
             level_shapes: Default::default(),
             serving: None,
+            serving_progress: None,
             emergency_save: None,
             world_options: None,
             options_to_world_options: false,
